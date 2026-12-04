@@ -1,5 +1,9 @@
 import html
+import os
+from pathlib import Path
 import plistlib
+import subprocess
+import tempfile
 import uuid
 from urllib.parse import urlencode, urlparse
 
@@ -36,6 +40,72 @@ def extract_plist_from_pkcs7(data: bytes) -> dict:
         raise ValueError("Keine gültige Plist im iOS-Callback gefunden.")
     plist_bytes = data[start : end + len(b"</plist>")]
     return plistlib.loads(plist_bytes)
+
+
+def _load_pem_material(env_pem: str, env_path: str) -> str | None:
+    """Lädt PEM-Daten entweder aus einem Dateipfad oder direkt aus einer Env-Variable."""
+    path_value = os.environ.get(env_path, "").strip()
+    if path_value:
+        return Path(path_value).read_text(encoding="utf-8")
+
+    pem_value = os.environ.get(env_pem, "").strip()
+    if pem_value:
+        return pem_value.replace("\\n", "\n").strip() + "\n"
+
+    return None
+
+
+def sign_mobileconfig_if_configured(mobileconfig_bytes: bytes) -> bytes:
+    """Signiert das .mobileconfig per OpenSSL CMS/PKCS#7, falls Zertifikat & Key konfiguriert sind."""
+    cert_pem = _load_pem_material("SIGNING_CERT_PEM", "SIGNING_CERT_PATH")
+    key_pem = _load_pem_material("SIGNING_KEY_PEM", "SIGNING_KEY_PATH")
+
+    if not cert_pem and not key_pem:
+        return mobileconfig_bytes
+    if not cert_pem or not key_pem:
+        raise RuntimeError("Unvollständige Signier-Konfiguration: Zertifikat und Private Key werden beide benötigt.")
+
+    chain_pem = _load_pem_material("SIGNING_CHAIN_PEM", "SIGNING_CHAIN_PATH")
+    key_pass = os.environ.get("SIGNING_KEY_PASS", "")
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp = Path(tmpdir)
+        cert_file = tmp / "signer.pem"
+        key_file = tmp / "key.pem"
+        cert_file.write_text(cert_pem, encoding="utf-8")
+        key_file.write_text(key_pem, encoding="utf-8")
+
+        cmd = [
+            "openssl",
+            "smime",
+            "-sign",
+            "-signer",
+            str(cert_file),
+            "-inkey",
+            str(key_file),
+            "-nodetach",
+            "-outform",
+            "der",
+        ]
+
+        if chain_pem:
+            chain_file = tmp / "chain.pem"
+            chain_file.write_text(chain_pem, encoding="utf-8")
+            cmd.extend(["-certfile", str(chain_file)])
+
+        env = os.environ.copy()
+        if key_pass:
+            env["OPENSSL_KEY_PASS"] = key_pass
+            cmd.extend(["-passin", "env:OPENSSL_KEY_PASS"])
+
+        result = subprocess.run(
+            cmd,
+            input=mobileconfig_bytes,
+            capture_output=True,
+            check=True,
+            env=env,
+        )
+        return result.stdout
 
 
 @app.get("/health")
@@ -242,8 +312,13 @@ async def download_mobileconfig(request: Request):
 </dict>
 </plist>"""
 
+    try:
+        payload_bytes = sign_mobileconfig_if_configured(mobileconfig.encode("utf-8"))
+    except (OSError, RuntimeError, subprocess.CalledProcessError) as exc:
+        raise HTTPException(status_code=500, detail=f"Fehler beim Signieren des Profils: {exc}") from exc
+
     return Response(
-        content=mobileconfig.encode("utf-8"),
+        content=payload_bytes,
         media_type="application/x-apple-aspen-config",
         headers={
             "Content-Disposition": 'attachment; filename="udid.mobileconfig"',
