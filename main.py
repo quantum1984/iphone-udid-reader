@@ -127,31 +127,31 @@ async def index(
     result_block = ""
     if udid:
         safe_udid = html.escape(udid)
-        safe_product = html.escape(product or "Unbekannt")
-        safe_version = html.escape(version or "Unbekannt")
+        safe_product = html.escape(product or "Unknown")
+        safe_version = html.escape(version or "Unknown")
         safe_serial = html.escape(serial or "–")
         result_block = f"""
         <div class="card result">
-            <h2>✅ Gerät erfolgreich ausgelesen</h2>
+            <h2>✅ Device read successfully</h2>
             <p class="label">UDID</p>
             <div class="udid-box" id="udidText">{safe_udid}</div>
-            <button class="btn copy-btn" onclick="copyUdid()">UDID kopieren</button>
+            <button class="btn copy-btn" onclick="copyUdid()">Copy UDID</button>
             <p id="copyMsg" class="copy-msg"></p>
             <div class="meta">
-                <div><strong>Modell-ID:</strong> {safe_product}</div>
-                <div><strong>iOS-Version:</strong> {safe_version}</div>
-                <div><strong>Seriennummer:</strong> {safe_serial}</div>
+                <div><strong>Model ID:</strong> {safe_product}</div>
+                <div><strong>iOS Version:</strong> {safe_version}</div>
+                <div><strong>Serial Number:</strong> {safe_serial}</div>
             </div>
-            <a class="reset-link" href="/">Neue Abfrage starten</a>
+            <a class="reset-link" href="/">Start new lookup</a>
         </div>
         """
 
     page = f"""<!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>iPhone UDID auslesen</title>
+    <title>Get iPhone UDID</title>
     <style>
         body {{
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -239,22 +239,22 @@ async def index(
     <div class="container">
         {result_block}
         <div class="card">
-            <h1>📱 iPhone UDID auslesen</h1>
-            <p>Öffne diese Seite auf dem iPhone direkt in <strong>Safari</strong> (nicht in WhatsApp/Instagram/Chrome).</p>
-            <a class="btn" href="/enroll.mobileconfig">Profil laden &amp; UDID auslesen</a>
+            <h1>📱 Get iPhone UDID</h1>
+            <p>Open this page on your iPhone directly in <strong>Safari</strong> (not in WhatsApp/Instagram/Chrome).</p>
+            <a class="btn" href="/enroll.mobileconfig">Download Profile &amp; Read UDID</a>
             <p class="hint">
-                Das temporäre Konfigurationsprofil dient nur dem Auslesen und bleibt danach <strong>nicht</strong> auf dem iPhone installiert.
+                This temporary configuration profile is only used to read your device info and will <strong>not</strong> remain installed on your iPhone.
             </p>
             <ol>
-                <li>Auf den blauen Button tippen und Download <strong>Zulassen</strong>.</li>
-                <li>Am iPhone <strong>Einstellungen → Profil geladen → Installieren</strong> wählen.</li>
-                <li>Nach dem automatischen Rücksprung erscheint die UDID hier oben.</li>
+                <li>Tap the blue button and choose <strong>Allow</strong> to download.</li>
+                <li>On your iPhone, open <strong>Settings → Profile Downloaded → Install</strong>.</li>
+                <li>After returning automatically, your UDID will appear above.</li>
             </ol>
         </div>
 
         <div class="card qr-box">
-            <strong>Du bist gerade am PC/Mac?</strong>
-            <p class="hint">Scanne diesen Code mit der iPhone-Kamera, um die Seite direkt in Safari zu öffnen:</p>
+            <strong>Currently on a PC/Mac?</strong>
+            <p class="hint">Scan this code with your iPhone camera to open this page directly in Safari:</p>
             {qr_svg}
         </div>
     </div>
@@ -262,7 +262,7 @@ async def index(
         function copyUdid() {{
             const text = document.getElementById("udidText").innerText;
             navigator.clipboard.writeText(text).then(() => {{
-                document.getElementById("copyMsg").innerText = "✓ UDID in die Zwischenablage kopiert!";
+                document.getElementById("copyMsg").innerText = "✓ UDID copied to clipboard!";
             }});
         }}
     </script>
@@ -298,7 +298,7 @@ async def download_mobileconfig(request: Request):
     <key>PayloadOrganization</key>
     <string>{html.escape(domain)}</string>
     <key>PayloadDisplayName</key>
-    <string>UDID Auslesen</string>
+    <string>Read UDID</string>
     <key>PayloadVersion</key>
     <integer>1</integer>
     <key>PayloadUUID</key>
@@ -306,7 +306,7 @@ async def download_mobileconfig(request: Request):
     <key>PayloadIdentifier</key>
     <string>app.udid.profile-service</string>
     <key>PayloadDescription</key>
-    <string>Temporäres Profil zum Auslesen der Geräte-UDID.</string>
+    <string>Temporary profile to read the device UDID.</string>
     <key>PayloadType</key>
     <string>Profile Service</string>
 </dict>
